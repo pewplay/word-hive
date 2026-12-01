@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Word Hive</title>
+  <link rel="stylesheet" href="style.css">
+  <style>:root { --bg: #2a1a08; --accent: #f2a81d; }</style>
+</head>
+<body>
+  <main id="game-container">
+    <canvas id="game" aria-label="Word Hive game area"></canvas>
+
+    <div class="topbar">
+      <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause"></button>
+      <button id="mute-btn" class="icon-btn" type="button" aria-label="Mute"></button>
+    </div>
+
+    <!-- Menu / pausa / fine partita -->
+    <div id="overlay" class="overlay">
+      <div class="overlay-content">
+        <h1 id="overlay-title"></h1>
+        <p id="overlay-text"></p>
+        <div id="overlay-choices"></div>
+        <div id="overlay-buttons"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Percorsi SEMPRE relativi: il gioco viene pubblicato in /<nome-repo>/play/ -->
+  <script>window.PP_INFO = {"howToPlay": "Tap the cells or type to spell words of at least four letters, then press Enter. Every word must contain the golden centre letter. Words using all seven letters earn a bonus. Climb the ranks by finding as many words as you can.", "controls": [{"input": "Tap a cell", "action": "Add a letter"}, {"input": "Type letters", "action": "Spell with the keyboard"}, {"input": "Enter / Backspace", "action": "Submit or delete"}, {"input": "Space", "action": "Shuffle the outer letters"}, {"input": "Esc / P", "action": "Pause"}], "tips": ["Shuffle the outer cells to see the letters in a new order.", "Letters can repeat: try doubling them.", "Look for endings like -ING, -ED and -ER if those letters are in the hive.", "The hive word often hides behind a common prefix such as RE- or UN-."]};</script>
+  <script src="kit.js"></script>
+  <script src="art.js"></script>
+  <script src="dict.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
