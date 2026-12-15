@@ -22,7 +22,7 @@
       "action": "Shuffle the outer letters"
     },
     {
-      "input": "Esc / P",
+      "input": "Esc",
       "action": "Pause"
     }
   ],
@@ -39,7 +39,7 @@
     },
     {
       "question": "Why is a real word not accepted?",
-      "answer": "Words need four or more letters, must use the centre letter, and the hives never include the letter S, so plurals are not needed. Proper names and offensive words are not in the list."
+      "answer": "Words need four or more letters, must use the centre letter, and the hives never include the letter S, so plurals are not needed. The game uses PewPlay's own list of common English words, so proper names, rare spellings and offensive words are not in it."
     },
     {
       "question": "Is my daily progress saved?",
@@ -57,11 +57,11 @@
   "author": "PewPlay",
   "playMode": "SinglePlayer",
   "orientation": "any",
-  "cover": "cover.jpg",
+  "cover": "cover.png",
   "screenshots": [
-    "screenshots/1.jpg",
-    "screenshots/2.jpg",
-    "screenshots/3.jpg"
+    "screenshots/1.png",
+    "screenshots/2.png",
+    "screenshots/3.png"
   ],
   "added": "2026-12-01",
   "draft": false
