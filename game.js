@@ -1,25 +1,65 @@
 // ================================================================
 //  WORD HIVE — PewPlay
-//  @bg #2a1a08
-//  @accent #f2a81d
-//  @files art.js dict.js
-//  Sette celle di cera d'api con una lettera ciascuna: componi parole
-//  di almeno 4 lettere che usino sempre la lettera centrale. Una parola
-//  che usa tutte e sette le lettere vale un bonus. Puzzle del giorno
-//  uguale per tutti, oppure alveari casuali.
+//  Seven wax cells hold seven letters, one golden in the middle.
+//  Spell words of four letters or more that always use the centre
+//  letter; a word using all seven letters earns a bonus. Daily
+//  hive (same for everyone, progress saved) or random hives.
+//  Word list: dict.js, the PewPlay word list (tools/pezzi).
 // ================================================================
 (function () {
   'use strict';
-  const { clamp, sfx, store, lerp, rand } = PP;
-  const A = PP.art;
   const GAME_ID = 'word-hive';
   const D = window.DICT;
   const RANKS = [['Egg', 0], ['Larva', 0.03], ['Worker', 0.08], ['Forager', 0.15], ['Builder', 0.25], ['Guard', 0.4], ['Nurse', 0.5], ['Royal Jelly', 0.7], ['Queen Bee', 1]];
+  const $ = id => document.getElementById(id);
+  const els = {
+    start: $('start'), play: $('play'), overlay: $('overlay'),
+    rankName: $('rank-name'), scoreLine: $('score-line'), rankTrack: $('rank-track'), rankFill: $('rank-fill'),
+    typed: $('typed'), msg: $('msg'), hive: $('hive'),
+    foundTitle: $('found-title'), foundList: $('found-list'), modeLine: $('mode-line'),
+    record: $('record'), ovTitle: $('ov-title'), ovText: $('ov-text'),
+    ovPrimary: $('ov-primary'), ovExtra: $('ov-extra'), ovSecondary: $('ov-secondary'),
+    btnSound: $('btn-sound'),
+  };
 
-  let kind = 0, frozen = false;
-  let G = null, geo = {}, cells = [], BTN = [];
+  const store = {
+    get(key, fallback) {
+      try { const v = localStorage.getItem(GAME_ID + ':' + key); return v === null ? fallback : JSON.parse(v); }
+      catch (e) { return fallback; }
+    },
+    set(key, value) { try { localStorage.setItem(GAME_ID + ':' + key, JSON.stringify(value)); } catch (e) { /* storage pieno o bloccato */ } },
+  };
+
+  // ── Suoni da codice (WebAudio, parte solo dopo un gesto) ───────
+  let ac = null, muted = store.get('muted', false);
+  function tone(freq, dur, type, vol, delay) {
+    if (muted) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      const t = ac.currentTime + (delay || 0);
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'triangle'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol || 0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) { /* niente audio */ }
+  }
+  const sfx = {
+    type: () => tone(520, 0.05, 'triangle', 0.04),
+    good: () => { tone(700, 0.09, 'triangle', 0.09); tone(1050, 0.12, 'triangle', 0.06, 0.07); },
+    bad: () => tone(170, 0.16, 'sawtooth', 0.05),
+    shuffle: () => tone(880, 0.07, 'sine', 0.05),
+    win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.32, 'triangle', 0.11, i * 0.09)),
+  };
+  function paintSound() {
+    els.btnSound.setAttribute('aria-pressed', String(!muted));
+    els.btnSound.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
+  }
+
+  // ── Puzzle ─────────────────────────────────────────────────────
   let masks = null;
-
   const maskOf = w => { let m = 0; for (const ch of w) m |= 1 << (ch.charCodeAt(0) - 97); return m; };
   const bits = m => { let n = 0; while (m) { m &= m - 1; n++; } return n; };
   function prepMasks() {
@@ -31,14 +71,14 @@
     const M = maskOf(letters), cb = 1 << (center.charCodeAt(0) - 97);
     return masks.filter(([, m]) => (m & ~M) === 0 && (m & cb)).map(([w]) => w);
   }
-  // generatore pseudo-casuale con seme (per il puzzle del giorno)
   function seeded(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   function makePuzzle(rnd) {
     prepMasks();
     const pangrams = masks.filter(([, m]) => bits(m) === 7);
     const fam = new Set(D.common), nice = pangrams.filter(([w]) => fam.has(w));
     for (let k = 0; k < 200; k++) {
-      const src = rnd() < 0.7 && nice.length ? nice : pangrams, [w, m] = src[Math.floor(rnd() * src.length)];
+      const src = rnd() < 0.7 && nice.length ? nice : pangrams;
+      const [w] = src[Math.floor(rnd() * src.length)];
       const letters = [...new Set(w)].join('');
       const order = letters.split('').sort(() => rnd() - 0.5);
       for (const c of order) {
@@ -47,195 +87,230 @@
         if (list.length >= 18 && list.length <= 70) return { letters, center: c, words: list, seedWord: w };
       }
     }
-    const [w] = pangrams[0]; const letters = [...new Set(w)].join(''); return { letters, center: letters[0], words: wordsFor(letters, letters[0]) };
+    const [w] = pangrams[0], letters = [...new Set(w)].join('');
+    return { letters, center: letters[0], words: wordsFor(letters, letters[0]), seedWord: w };
   }
-  function today() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+  const today = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+  const points = (w, letters) => (w.length === 4 ? 1 : w.length) + (isPangram(w) && [...letters].every(c => w.includes(c)) ? 7 : 0);
+  const isPangram = w => new Set(w).size === 7;
+
+  let kind = 0; // 0 = daily, 1 = random
+  let G = null, playing = false, overlayKind = null;
+
+  function rankOf() {
+    const f = G.total ? G.score / G.total : 0;
+    let r = 0;
+    RANKS.forEach(([, t], i) => { if (f >= t) r = i; });
+    return r;
+  }
+
   function newGame() {
-    const day = today(), rnd = kind === 0 ? seeded(day * 7919) : Math.random;
-    const P = makePuzzle(rnd);
+    const day = today();
+    const P = makePuzzle(kind === 0 ? seeded(day * 7919) : Math.random);
     const outer = P.letters.split('').filter(c => c !== P.center);
     const total = P.words.reduce((s, w) => s + points(w, P.letters), 0);
-    G = { ...P, outer, total, found: [], typed: '', score: 0, msg: '', msgT: 0, shake: 0, pop: -1, popT: 0, day, rankIdx: 0, over: false };
-    if (kind === 0) { const saved = store.get('daily', null); if (saved && saved.day === day && saved.letters === P.letters) { G.found = saved.found.filter(w => P.words.includes(w)); G.score = G.found.reduce((s, w) => s + points(w, P.letters), 0); G.rankIdx = rankOf(); } }
-  }
-  function prep() { newGame(); }
-  function start() { prep(); store.set('played', store.get('played', 0) + 1); }
-  function points(w, letters) { const pg = new Set(w).size === 7 && [...letters].every(c => w.includes(c)); return (w.length === 4 ? 1 : w.length) + (pg ? 7 : 0); }
-  function isPangram(w) { return new Set(w).size === 7; }
-  function rankOf() { const f = G.score / G.total; let r = 0; RANKS.forEach(([, t], i) => { if (f >= t) r = i; }); return r; }
-  function say(t, c = '#fff', d = 1.2) { G.msg = t; G.msgT = d; G.msgCol = c; }
-
-  function type(ch) { if (G.typed.length < 19) { G.typed += ch; sfx.tone(520, 0.03, 'triangle', 0.05); } }
-  function submit() {
-    const w = G.typed; if (!w) return;
-    const bad = t => { say(t, '#ffd0b0'); G.shake = 0.35; sfx.tone(170, 0.15, 'sawtooth', 0.06); G.clearT = 0.5; };
-    if (w.length < 4) return bad('Too short');
-    if (!w.includes(G.center)) return bad(`Missing the centre letter`);
-    if ([...w].some(c => !G.letters.includes(c))) return bad('Bad letters');
-    if (G.found.includes(w)) return bad('Already found');
-    if (!G.words.includes(w)) { if (D.has(w) && !w.includes('s')) return bad('Not in this hive’s list'); return bad('Not in the word list'); }
-    const p = points(w, G.letters);
-    G.found.push(w); G.score += p; G.typed = '';
-    if (isPangram(w)) { say(`Hive word! +${p}`, '#ffe066', 1.8); sfx.win(); PP.burst(geo.cx, geo.cy, ['#ffd84a', '#f2a81d', '#fff3b0'], 40, 260, 4, 1, 300); }
-    else { say(['Nice!', 'Good!', 'Sweet!', 'Buzzing!'][Math.min(3, w.length - 4)] + ` +${p}`, '#fff3c0'); sfx.tone(700, 0.08, 'triangle', 0.1); sfx.tone(1050, 0.1, 'triangle', 0.07); }
-    const r = rankOf(); if (r > G.rankIdx) { G.rankIdx = r; say(`Rank: ${RANKS[r][0]}!`, '#ffe066', 2); }
-    if (kind === 0) store.set('daily', { day: G.day, letters: G.letters, found: G.found });
-    const bk = 'bestRank', best = store.get(bk, 0); if (G.rankIdx > best) store.set(bk, G.rankIdx);
-    if (G.found.length === G.words.length) { store.set('queens', store.get('queens', 0) + 1); finish(true); }
-  }
-  function finish(all) {
-    G.over = true;
-    PP.game.overDelay = 600;
-    const missed = G.words.filter(w => !G.found.includes(w)).sort((a, b) => b.length - a.length).slice(0, 6).map(w => w.toUpperCase()).join(', ');
-    PP.result({ title: all ? 'Every word found!' : `Rank: ${RANKS[G.rankIdx][0]}`, score: G.score, label: `of ${G.total} points`, record: false,
-      stats: [{ label: 'Words', value: `${G.found.length}/${G.words.length}` }, { label: 'Hive words', value: G.found.filter(isPangram).length }], text: missed ? `Some you missed: ${missed}` : '' });
-  }
-
-  function update(dt) {
-    if (!G) return;
-    G.msgT -= dt; G.shake = Math.max(0, G.shake - dt); G.popT = Math.max(0, G.popT - dt);
-    if (G.clearT > 0) { G.clearT -= dt; if (G.clearT <= 0) G.typed = ''; }
-  }
-
-  // ── DISEGNO ─────────────────────────────────────
-  function layout() {
-    const W = PP.W, H = PP.H, land = W > H * 1.1;
-    const R = land ? Math.min(H * 0.1, W * 0.075) : Math.min(W * 0.13, H * 0.075);
-    const cx = land ? W * 0.33 : W / 2, cy = land ? H * 0.47 : H * 0.47;
-    geo = { W, H, land, R, cx, cy, list: land ? { x: W * 0.6, y: 96, w: W * 0.38, h: H - 116 } : { x: 12, y: 96, w: W - 24, h: H * 0.45 - R * 2.55 - 120 } };
-  }
-  function hexPath(ctx, x, y, r) { ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
-  function comb(ctx) {
-    const { W, H } = geo;
-    A.drawSprite(ctx, 'combBg', 0, 0, W, H, (c, w, h) => {
-      c.fillStyle = '#3a2408'; c.fillRect(0, 0, w, h);
-      // favo di sfondo: celle esagonali con miele scuro
-      const r = 26, dx = r * Math.sqrt(3), dy = r * 1.5, rr = A.rng(3);
-      for (let y = -r, row = 0; y < h + r; y += dy, row++) for (let x = (row % 2) * dx / 2 - dx; x < w + dx; x += dx) {
-        const fill = rr();
-        const g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
-        if (fill < 0.55) { g.addColorStop(0, '#d8901a'); g.addColorStop(0.7, '#a8620c'); g.addColorStop(1, '#5a3006'); } else { g.addColorStop(0, '#5a3a14'); g.addColorStop(1, '#2a1804'); }
-        c.fillStyle = g; hexPath(c, x, y, r - 2); c.fill();
-        c.strokeStyle = 'rgba(255,210,120,.22)'; c.lineWidth = 2; hexPath(c, x, y, r - 1); c.stroke();
-        if (fill < 0.55) { c.fillStyle = 'rgba(255,240,190,.35)'; c.beginPath(); c.ellipse(x - r * 0.3, y - r * 0.35, r * 0.25, r * 0.1, -0.5, 0, 7); c.fill(); }
+    G = { ...P, outer, total, found: [], typed: '', score: 0, day, rankIdx: 0, over: false };
+    if (kind === 0) {
+      const saved = store.get('daily', null);
+      if (saved && saved.day === day && saved.letters === P.letters && saved.center === P.center && Array.isArray(saved.found)) {
+        G.found = saved.found.filter(w => P.words.includes(w));
+        G.score = G.found.reduce((s, w) => s + points(w, P.letters), 0);
+        G.rankIdx = rankOf();
+        if (G.found.length === P.words.length) G.over = true;
       }
-      const v = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.7); v.addColorStop(0, 'rgba(20,10,0,.35)'); v.addColorStop(1, 'rgba(20,10,0,.85)'); c.fillStyle = v; c.fillRect(0, 0, w, h);
-    });
-  }
-  function cellSprite(center) {
-    return (c, S) => {
-      const r = S * 0.46, x = S / 2, y = S / 2;
-      c.fillStyle = 'rgba(0,0,0,.45)'; hexPath(c, x + 2, y + 5, r); c.fill();
-      const g = c.createLinearGradient(0, y - r, 0, y + r);
-      if (center) { g.addColorStop(0, '#ffd34a'); g.addColorStop(0.6, '#f2a81d'); g.addColorStop(1, '#b86c08'); }
-      else { g.addColorStop(0, '#fff4d2'); g.addColorStop(0.6, '#f1dca0'); g.addColorStop(1, '#c9a860'); }
-      c.fillStyle = g; hexPath(c, x, y, r); c.fill();
-      // cera: venature morbide e bordo in rilievo
-      c.save(); hexPath(c, x, y, r); c.clip();
-      const rr = A.rng(center ? 2 : 8); for (let k = 0; k < 40; k++) { c.fillStyle = `rgba(${center ? '255,240,180' : '255,255,255'},${0.05 + rr() * 0.06})`; c.beginPath(); c.ellipse(x + (rr() - 0.5) * S, y + (rr() - 0.5) * S, S * 0.1 * rr() + 2, S * 0.03 + 1, rr() * 3, 0, 7); c.fill(); }
-      const hl = c.createRadialGradient(x - r * 0.35, y - r * 0.45, 0, x - r * 0.35, y - r * 0.45, r * 0.8); hl.addColorStop(0, 'rgba(255,255,255,.45)'); hl.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = hl; c.fillRect(0, 0, S, S);
-      c.restore();
-      c.strokeStyle = center ? '#8a4a04' : '#a88444'; c.lineWidth = S * 0.025; hexPath(c, x, y, r); c.stroke();
-      c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = S * 0.015; hexPath(c, x, y, r * 0.92); c.stroke();
-    };
-  }
-  function drawCells(ctx) {
-    const { R, cx, cy } = geo, S = Math.round(R * 2.1);
-    cells = [{ ch: G.center, x: cx, y: cy, c: true }];
-    G.outer.forEach((ch, i) => { const a = i * Math.PI / 3; cells.push({ ch, x: cx + Math.cos(a) * R * 1.9, y: cy + Math.sin(a) * R * 1.9, c: false }); });
-    cells.forEach((cl, i) => {
-      const pop = G.pop === i ? 1 - G.popT * 3 : 1, s = S * (G.pop === i && G.popT > 0 ? 0.92 : 1);
-      ctx.drawImage(A.sprite(cl.c ? 'hexC' + S : 'hexO' + S, S, S, cellSprite(cl.c)), cl.x - s / 2, cl.y - s / 2, s, s);
-      PP.text(cl.ch.toUpperCase(), cl.x, cl.y + 2, R * 0.72, cl.c ? '#3a1a00' : '#4a3010', 'center', 900);
-      void pop;
-    });
-  }
-  function rankBar(ctx) {
-    const { W, land } = geo, x = land ? geo.list.x : 14, w = land ? geo.list.w : W - 120, y = 24;
-    PP.text(RANKS[G.rankIdx][0], x, y, 16, '#ffd86a', 'left', 900);
-    const bx = x + 120, bw = w - 180, f = clamp(G.score / G.total, 0, 1);
-    if (bw > 60) {
-      ctx.strokeStyle = 'rgba(255,220,140,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + bw, y); ctx.stroke();
-      RANKS.forEach(([, t], i) => { const px = bx + bw * Math.min(1, t / 0.7); ctx.fillStyle = i <= G.rankIdx ? '#f2a81d' : 'rgba(255,220,140,.35)'; ctx.beginPath(); ctx.arc(px, y, i === G.rankIdx ? 9 : 4, 0, 7); ctx.fill(); if (i === G.rankIdx) PP.text(`${G.score}`, px, y + 1, 10, '#3a1a00', 'center', 900); });
-      void f;
     }
   }
-  function foundPanel(ctx) {
-    const L = geo.list; if (L.h < 50) return;
-    ctx.fillStyle = 'rgba(255,240,200,.08)'; ctx.strokeStyle = 'rgba(255,220,140,.25)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(L.x, L.y, L.w, L.h, 14); ctx.fill(); ctx.stroke();
-    PP.text(`You have found ${G.found.length} word${G.found.length === 1 ? '' : 's'}`, L.x + 14, L.y + 20, 13, 'rgba(255,240,210,.8)', 'left', 800);
-    const list = G.found.slice().sort(), colW = 120, cols = Math.max(1, Math.floor((L.w - 20) / colW)), rows = Math.max(1, Math.floor((L.h - 44) / 21));
-    list.slice(0, cols * rows).forEach((w, k) => { const c = Math.floor(k / rows), r = k % rows; PP.text(w.charAt(0).toUpperCase() + w.slice(1), L.x + 14 + c * colW, L.y + 46 + r * 21, 14, isPangram(w) ? '#ffd84a' : '#fff4dc', 'left', isPangram(w) ? 900 : 700); });
+
+  // ── Disegno (DOM) ──────────────────────────────────────────────
+  function paintHive() {
+    els.hive.innerHTML = '';
+    const pos = [[50, 50]];
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 3;
+      pos.push([50 + Math.cos(a) * 33, 50 + Math.sin(a) * 33]);
+    }
+    const letters = [G.center, ...G.outer];
+    letters.forEach((ch, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cell' + (i === 0 ? ' center' : '');
+      b.dataset.letter = ch;
+      b.textContent = ch;
+      b.style.left = pos[i][0] + '%';
+      b.style.top = pos[i][1] + '%';
+      b.setAttribute('aria-label', 'Letter ' + ch.toUpperCase() + (i === 0 ? ', centre letter' : ''));
+      b.addEventListener('click', () => { type(ch); b.blur(); });
+      els.hive.appendChild(b);
+    });
   }
-  function draw(ctx, W, H) {
-    if (!G) prep();
-    layout(); comb(ctx); rankBar(ctx); foundPanel(ctx); drawCells(ctx);
-    // parola digitata
-    const ty = geo.cy - geo.R * 3.1, sh = G.shake > 0 ? Math.sin(G.shake * 60) * 7 * G.shake : 0;
-    if (G.typed) {
-      ctx.font = `900 ${geo.R * 0.6}px ${PP.FONT}`; const tw = ctx.measureText(G.typed.toUpperCase()).width; let x = geo.cx - tw / 2 + sh;
-      for (const ch of G.typed) { const U = ch.toUpperCase(), cw = ctx.measureText(U).width; PP.text(U, x + cw / 2, ty, geo.R * 0.6, ch === G.center ? '#ffc21a' : G.letters.includes(ch) ? '#fff4dc' : 'rgba(255,255,255,.35)', 'center', 900); x += cw; }
-    } else if (G.msgT > 0) { ctx.globalAlpha = clamp(G.msgT * 2, 0, 1); PP.text(G.msg, geo.cx, ty, Math.min(24, geo.R * 0.4), G.msgCol, 'center', 900); ctx.globalAlpha = 1; }
-    else { ctx.fillStyle = 'rgba(255,200,80,.5)'; ctx.fillRect(geo.cx - 1, ty - geo.R * 0.3, 2, geo.R * 0.6 * (Math.sin(PP.time * 6) > 0 ? 1 : 0)); }
-    // pulsanti
-    BTN = [];
-    const bw = Math.min(110, (geo.land ? W * 0.6 : W) / 3 - 14), by = geo.cy + geo.R * 2.8, labels = [['Delete', 'del'], ['⟳', 'shuffle'], ['Enter', 'enter']];
-    let bx = geo.cx - (bw * 3 + 24) / 2;
-    for (const [l, a] of labels) { const r = A.button(ctx, bx, by, a === 'shuffle' ? bw : bw, 46, l, { primary: a === 'enter', color: '#f2a81d' }); BTN.push({ ...r, a }); bx += bw + 12; }
-    { const L = geo.list, fx = geo.land ? L.x + L.w - 132 : geo.cx - 60, fy = geo.land ? L.y + L.h - 46 : by + 58; const r = A.button(ctx, fx, fy, 120, 34, 'Finish', { size: 13 }); BTN.push({ ...r, a: 'finish' }); }
-    PP.drawFx();
-    if (kind === 0) PP.text('Daily hive', geo.land ? 16 : W / 2, geo.land ? H - 16 : H - 14, 12, 'rgba(255,230,180,.55)', geo.land ? 'left' : 'center', 800);
+  function paintTyped() {
+    els.typed.innerHTML = '';
+    for (const ch of G.typed) {
+      const s = document.createElement('span');
+      s.textContent = ch;
+      if (ch === G.center) s.className = 'centre';
+      else if (!G.letters.includes(ch)) s.className = 'bad';
+      els.typed.appendChild(s);
+    }
+    const caret = document.createElement('span');
+    caret.className = 'caret';
+    caret.setAttribute('aria-hidden', 'true');
+    els.typed.appendChild(caret);
+    els.typed.setAttribute('aria-label', 'Current word: ' + (G.typed || 'empty'));
+  }
+  function paintScore() {
+    els.rankName.textContent = RANKS[G.rankIdx][0];
+    els.scoreLine.textContent = G.score + ' of ' + G.total + ' points · ' + G.found.length + '/' + G.words.length + ' words';
+    const pct = G.total ? Math.round(G.score / G.total * 100) : 0;
+    els.rankFill.style.width = pct + '%';
+    els.rankTrack.setAttribute('aria-valuenow', String(pct));
+    els.foundTitle.textContent = 'You have found ' + G.found.length + ' word' + (G.found.length === 1 ? '' : 's');
+    els.foundList.innerHTML = '';
+    for (const w of G.found.slice().sort()) {
+      const li = document.createElement('li');
+      li.textContent = w;
+      if (isPangram(w)) { li.className = 'pangram'; li.title = 'Hive word'; }
+      els.foundList.appendChild(li);
+    }
+    els.modeLine.textContent = kind === 0 ? 'Daily hive' : 'Random hive';
+  }
+  function paintAll() { paintHive(); paintTyped(); paintScore(); }
+  let msgTimer = null;
+  function say(t) {
+    els.msg.textContent = t;
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => { els.msg.textContent = ''; }, 2600);
   }
 
-  // ── INPUT ───────────────────────────────────────
-  function act(a) {
-    if (a === 'del') G.typed = G.typed.slice(0, -1);
-    else if (a === 'enter') submit();
-    else if (a === 'finish') finish(false);
-    else if (a === 'shuffle') { PP.shuffle(G.outer); sfx.noise(0.12, 0.05, 1400); }
+  // ── Gioco ──────────────────────────────────────────────────────
+  function type(ch) {
+    if (!playing || G.over || overlayKind) return;
+    if (G.typed.length < 19) { G.typed += ch; sfx.type(); paintTyped(); }
   }
-  function pointerDown(p) {
-    if (!G || frozen || G.over) return;
-    for (const b of BTN) if (A.hit(p, b)) return act(b.a);
-    cells.forEach((c, i) => { if (Math.hypot(p.x - c.x, p.y - c.y) < geo.R * 0.92) { type(c.ch); G.pop = i; G.popT = 0.12; } });
+  function submit() {
+    if (!playing || G.over || overlayKind) return;
+    const w = G.typed;
+    if (!w) return;
+    const bad = t => {
+      say(t); sfx.bad();
+      els.typed.classList.remove('shake'); void els.typed.offsetWidth; els.typed.classList.add('shake');
+      setTimeout(() => { if (G.typed === w) { G.typed = ''; paintTyped(); } }, 450);
+    };
+    if (w.length < 4) return bad('Too short');
+    if (!w.includes(G.center)) return bad('Missing the centre letter');
+    if ([...w].some(c => !G.letters.includes(c))) return bad('Bad letters');
+    if (G.found.includes(w)) return bad('Already found');
+    if (!G.words.includes(w)) return bad(D.has(w) && !w.includes('s') ? 'Not in this hive’s list' : 'Not in the word list');
+    const p = points(w, G.letters);
+    G.found.push(w); G.score += p; G.typed = '';
+    if (isPangram(w)) { say('Hive word! +' + p); sfx.win(); }
+    else { say(['Nice!', 'Good!', 'Sweet!', 'Buzzing!'][Math.min(3, w.length - 4)] + ' +' + p); sfx.good(); }
+    const r = rankOf();
+    if (r > G.rankIdx) { G.rankIdx = r; say('Rank: ' + RANKS[r][0] + '!'); }
+    if (kind === 0) store.set('daily', { day: G.day, letters: G.letters, center: G.center, found: G.found });
+    if (G.rankIdx > store.get('bestRank', 0)) store.set('bestRank', G.rankIdx);
+    paintTyped(); paintScore();
+    if (G.found.length === G.words.length) {
+      G.over = true;
+      store.set('queens', store.get('queens', 0) + 1);
+      setTimeout(() => finish(true), 700);
+    }
   }
-  function keyDown(code) {
-    if (!G || frozen || G.over) return;
-    if (/^Key[A-Z]$/.test(code)) type(code.slice(3).toLowerCase());
-    else if (code === 'Backspace') act('del');
-    else if (code === 'Enter') act('enter');
-    else if (code === 'Space') act('shuffle');
+  function shuffle() {
+    if (!playing || overlayKind) return;
+    for (let i = G.outer.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [G.outer[i], G.outer[j]] = [G.outer[j], G.outer[i]];
+    }
+    sfx.shuffle(); paintHive();
+  }
+  function startGame(k) {
+    kind = k;
+    newGame();
+    playing = true; overlayKind = null;
+    store.set('played', store.get('played', 0) + 1);
+    els.start.classList.add('hidden');
+    els.play.classList.remove('hidden');
+    els.overlay.classList.add('hidden');
+    els.msg.textContent = G.over ? 'You found every word in today’s hive!' : '';
+    paintAll();
+  }
+  function showMenu() {
+    playing = false; overlayKind = null;
+    els.overlay.classList.add('hidden');
+    els.play.classList.add('hidden');
+    els.start.classList.remove('hidden');
+    const best = RANKS[store.get('bestRank', 0)][0], played = store.get('played', 0), queens = store.get('queens', 0);
+    els.record.textContent = played
+      ? 'Best rank: ' + best + ' · Hives played: ' + played + (queens ? ' · Every word found: ' + queens : '')
+      : '';
   }
 
-  function demo(n) {
-    kind = 1; frozen = true; prepMasks();
-    const rnd = seeded([0, 41, 77, 1203][n]); const P = makePuzzle(rnd);
-    const outer = P.letters.split('').filter(c => c !== P.center), total = P.words.reduce((s, w) => s + points(w, P.letters), 0);
-    G = { ...P, outer, total, found: [], typed: '', score: 0, msg: '', msgT: 0, shake: 0, pop: -1, popT: 0, day: 0, rankIdx: 0, over: false };
-    const fam = new Set(D.common), easy = P.words.filter(w => fam.has(w) || w.length <= 5);
-    G.found = easy.slice(0, [0, 9, 16, 5][n]);
-    if (n === 2) { const pg = P.words.find(isPangram); if (pg && !G.found.includes(pg)) G.found.push(pg); G.msg = `Hive word! +${points(pg, P.letters)}`; G.msgT = 99; G.msgCol = '#ffe066'; }
-    G.score = G.found.reduce((s, w) => s + points(w, P.letters), 0); G.rankIdx = rankOf();
-    if (n === 1) { const w = P.words.find(w => !G.found.includes(w) && w.length >= 6) || P.words[0]; G.typed = w.slice(0, Math.max(3, w.length - 2)); }
-    if (n === 3) { G.typed = ''; }
+  // ── Pannello pausa / fine ──────────────────────────────────────
+  function openPanel(kindName, eyebrow, text, primaryLabel, onPrimary, extraLabel, onExtra) {
+    overlayKind = kindName;
+    els.ovTitle.textContent = eyebrow;
+    els.ovText.textContent = text;
+    els.ovPrimary.textContent = primaryLabel;
+    els.ovPrimary.onclick = () => { onPrimary(); };
+    if (extraLabel) {
+      els.ovExtra.textContent = extraLabel;
+      els.ovExtra.classList.remove('hidden');
+      els.ovExtra.onclick = () => { onExtra(); };
+    } else els.ovExtra.classList.add('hidden');
+    els.ovSecondary.textContent = 'Main menu';
+    els.ovSecondary.onclick = showMenu;
+    els.overlay.classList.remove('hidden');
+    els.ovPrimary.focus();
   }
-  function icon(c, S) {
-    c.fillStyle = '#3a2408'; c.fillRect(0, 0, S, S);
-    const r = S * 0.2, sp = Math.round(r * 2.1);
-    const pos = [[0, 0, true, 'h']].concat([0, 1, 2, 3, 4, 5].map(i => { const a = i * Math.PI / 3; return [Math.cos(a) * r * 1.8, Math.sin(a) * r * 1.8, false, 'iveword'[i]]; }));
-    for (const [x, y, ce, ch] of pos) { c.drawImage(A.sprite((ce ? 'hexC' : 'hexO') + sp, sp, sp, cellSprite(ce)), S / 2 + x - sp / 2, S / 2 + y - sp / 2, sp, sp); c.font = `900 ${r * 0.7}px ${PP.FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#3a1a00'; c.fillText(ch.toUpperCase(), S / 2 + x, S / 2 + y + 1); }
+  function closePanel() { overlayKind = null; els.overlay.classList.add('hidden'); }
+  function pause() {
+    if (!playing || overlayKind || G.over) return;
+    openPanel('pause', 'Paused',
+      RANKS[G.rankIdx][0] + ' · ' + G.found.length + ' of ' + G.words.length + ' words · ' + G.score + ' points',
+      'Resume', closePanel);
+  }
+  function finish(all) {
+    const missed = G.words.filter(w => !G.found.includes(w))
+      .sort((a, b) => b.length - a.length).slice(0, 6)
+      .map(w => w.toUpperCase()).join(', ');
+    const text = G.score + ' of ' + G.total + ' points · ' + G.found.length + '/' + G.words.length + ' words'
+      + ' · Hive words found: ' + G.found.filter(isPangram).length
+      + (missed ? '\nSome you missed: ' + missed : '');
+    openPanel('finish', all ? 'Every word found!' : 'Rank: ' + RANKS[G.rankIdx][0], text,
+      kind === 0 ? 'Random hive' : 'New hive', () => startGame(1),
+      all ? null : 'Keep looking', closePanel);
   }
 
-  PP.run({
-    id: GAME_ID,
-    title: 'Word Hive',
-    intro: 'Make words of four or more letters from the seven cells of the hive.\nEvery word must use the golden centre letter; use all seven for a bonus.',
-    stats: () => [{ label: 'Best rank', value: RANKS[store.get('bestRank', 0)][0], hi: true }, { label: 'Hives', value: store.get('played', 0) }],
-    choices: () => [{ label: 'Puzzle', style: 'cards', value: kind, onChange: i => { kind = i; PP.showMain(); }, options: [{ label: 'Daily hive', desc: 'A new hive every day, progress saved' }, { label: 'Random hive', desc: 'A fresh hive whenever you want one' }] }],
-    playLabel: 'Enter the hive',
-    pauseText: () => `${RANKS[G.rankIdx][0]} · ${G.found.length} words`,
-    init() { kind = store.get('kind', 0); },
-    start() { frozen = false; store.set('kind', kind); start(); },
-    update, draw, pointerDown, keyDown, demo, icon,
+  // ── Input ──────────────────────────────────────────────────────
+  const blurAfter = (id, fn) => $(id).addEventListener('click', e => { fn(); e.currentTarget.blur(); });
+  blurAfter('btn-daily', () => startGame(0));
+  blurAfter('btn-random', () => startGame(1));
+  blurAfter('btn-del', () => { if (playing && !overlayKind) { G.typed = G.typed.slice(0, -1); paintTyped(); } });
+  blurAfter('btn-enter', submit);
+  blurAfter('btn-shuffle', shuffle);
+  blurAfter('btn-finish', () => { if (playing && !overlayKind) finish(G.found.length === G.words.length); });
+  blurAfter('btn-pause', pause);
+  $('btn-sound').addEventListener('click', e => {
+    muted = !muted; store.set('muted', muted); paintSound();
+    if (!muted) sfx.good();
+    e.currentTarget.blur();
   });
+
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Escape') {
+      if (overlayKind === 'pause') closePanel();
+      else pause();
+      return;
+    }
+    if (!playing || overlayKind) return;
+    if (/^Key[A-Z]$/.test(e.code)) { e.preventDefault(); type(e.code.slice(3).toLowerCase()); }
+    else if (e.code === 'Backspace') { e.preventDefault(); G.typed = G.typed.slice(0, -1); paintTyped(); }
+    else if (e.code === 'Enter') { e.preventDefault(); submit(); }
+    else if (e.code === 'Space') { e.preventDefault(); shuffle(); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+  paintSound();
+  showMenu();
 })();
