@@ -2,8 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Word Hive",
   "description": "Make words from seven letters in a honeycomb, always using the golden centre letter, and climb the hive ranks. Free daily word puzzle in your browser.",
-  "about": "Word Hive is a relaxing word puzzle built on a slab of honeycomb. Seven wax cells hold seven letters, with one golden cell in the middle. Tap the cells or type to spell words of four letters or more, and every word must include the centre letter. Letters can be used as many times as you like.\n\nFour-letter words score a single point and longer words score one point per letter. Every hive hides at least one hive word that uses all seven letters, worth a seven-point bonus. As your score grows you climb the ranks of the colony, from Egg and Larva all the way up to Queen Bee.\n\nThe Daily hive is the same for everyone and changes every day; your progress is saved, so you can come back later and keep hunting. Random hive deals a brand new puzzle whenever you want one. When you finish, the game shows some of the words you missed.",
-  "howToPlay": "Tap the cells or type to spell words of at least four letters, then press Enter. Every word must contain the golden centre letter. Words using all seven letters earn a bonus. Climb the ranks by finding as many words as you can.",
+  "about": "Word Hive is a relaxing word puzzle built on a slab of honeycomb over a green meadow. Seven wax cells hold seven letters, with one golden cell in the middle. Tap the cells or type to spell words of four letters or more, and every word must include the centre letter. Letters can be used as many times as you like.\n\nFour-letter words score a single point and longer words score one point per letter. Every hive hides at least one hive word that uses all seven letters, worth a seven-point bonus. Your rank, score and word count sit big at the top of the screen, with a honey bar showing your climb from Egg and Larva all the way up to Queen Bee; the words you find collect in the panel beside the hive.\n\nThe Daily hive is the same for everyone and changes every day; your progress is saved, so you can come back later and keep hunting. Random hive deals a brand new puzzle whenever you want one, endlessly. When you finish, the game shows some of the words you missed. The red button at the top right switches to fullscreen.",
+  "howToPlay": "Tap the wax cells or type to spell words of at least four letters, then press Enter. Every word must contain the golden centre letter, shown in the panel at the top left. Words using all seven letters earn a bonus. Climb the ranks by finding as many words as you can.",
   "controls": [
     {
       "input": "Tap a cell",
@@ -23,7 +23,11 @@
     },
     {
       "input": "Esc",
-      "action": "Pause"
+      "action": "Pause (or leave fullscreen)"
+    },
+    {
+      "input": "Red button, top right",
+      "action": "Fullscreen"
     }
   ],
   "tips": [
@@ -44,6 +48,10 @@
     {
       "question": "Is my daily progress saved?",
       "answer": "Yes. Words you find in the Daily hive are saved in your browser until the next day's hive appears."
+    },
+    {
+      "question": "Can I play Word Hive in fullscreen?",
+      "answer": "Yes. Tap the red button at the top right. On iPhones, where Safari does not offer fullscreen for games, the button is hidden."
     }
   ],
   "category": "Word",
