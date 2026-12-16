@@ -4,6 +4,9 @@
 //  Spell words of four letters or more that always use the centre
 //  letter; a word using all seven letters earns a bonus. Daily
 //  hive (same for everyone, progress saved) or random hives.
+//  Zero-bar HUD: mode top-left, rank + score big top-centre,
+//  red fullscreen + pause/sound top-right (also in the menu).
+//  Single player, so no ping.
 //  Word list: dict.js, the PewPlay word list (tools/pezzi).
 // ================================================================
 (function () {
@@ -15,8 +18,11 @@
   const els = {
     start: $('start'), play: $('play'), overlay: $('overlay'),
     rankName: $('rank-name'), scoreLine: $('score-line'), rankTrack: $('rank-track'), rankFill: $('rank-fill'),
+    sbScore: $('sb-score'), sbWords: $('sb-words'),
+    hudMode: $('hud-mode'), hudModeName: $('hud-mode-name'), hudModeSub: $('hud-mode-sub'),
+    scoreboard: $('scoreboard'),
     typed: $('typed'), msg: $('msg'), hive: $('hive'),
-    foundTitle: $('found-title'), foundList: $('found-list'), modeLine: $('mode-line'),
+    foundTitle: $('found-title'), foundList: $('found-list'), rankLadder: $('rank-ladder'),
     record: $('record'), ovTitle: $('ov-title'), ovText: $('ov-text'),
     ovPrimary: $('ov-primary'), ovExtra: $('ov-extra'), ovSecondary: $('ov-secondary'),
     btnSound: $('btn-sound'),
@@ -160,7 +166,9 @@
   }
   function paintScore() {
     els.rankName.textContent = RANKS[G.rankIdx][0];
-    els.scoreLine.textContent = G.score + ' of ' + G.total + ' points · ' + G.found.length + '/' + G.words.length + ' words';
+    els.sbScore.textContent = G.score;
+    els.scoreLine.textContent = 'of ' + G.total + ' points';
+    els.sbWords.textContent = G.found.length + '/' + G.words.length;
     const pct = G.total ? Math.round(G.score / G.total * 100) : 0;
     els.rankFill.style.width = pct + '%';
     els.rankTrack.setAttribute('aria-valuenow', String(pct));
@@ -172,7 +180,10 @@
       if (isPangram(w)) { li.className = 'pangram'; li.title = 'Hive word'; }
       els.foundList.appendChild(li);
     }
-    els.modeLine.textContent = kind === 0 ? 'Daily hive' : 'Random hive';
+    els.rankLadder.innerHTML = '<span class="rl-title">Hive ranks</span>' + RANKS.map(([n], i) =>
+      '<span class="rl' + (i === G.rankIdx ? ' now' : i < G.rankIdx ? ' done' : '') + '">' + n + '</span>').join('');
+    els.hudModeName.textContent = kind === 0 ? 'Daily hive' : 'Random hive';
+    els.hudModeSub.textContent = 'Centre letter ' + G.center.toUpperCase() + ' · 4+ letters';
   }
   function paintAll() { paintHive(); paintTyped(); paintScore(); }
   let msgTimer = null;
@@ -231,6 +242,8 @@
     store.set('played', store.get('played', 0) + 1);
     els.start.classList.add('hidden');
     els.play.classList.remove('hidden');
+    els.hudMode.classList.remove('hidden');
+    els.scoreboard.classList.remove('hidden');
     els.overlay.classList.add('hidden');
     els.msg.textContent = G.over ? 'You found every word in today’s hive!' : '';
     paintAll();
@@ -239,6 +252,8 @@
     playing = false; overlayKind = null;
     els.overlay.classList.add('hidden');
     els.play.classList.add('hidden');
+    els.hudMode.classList.add('hidden');
+    els.scoreboard.classList.add('hidden');
     els.start.classList.remove('hidden');
     const best = RANKS[store.get('bestRank', 0)][0], played = store.get('played', 0), queens = store.get('queens', 0);
     els.record.textContent = played
@@ -299,6 +314,7 @@
 
   document.addEventListener('keydown', e => {
     if (e.code === 'Escape') {
+      if (fsElement()) return; // Esc esce dal fullscreen, niente pausa
       if (overlayKind === 'pause') closePanel();
       else pause();
       return;
@@ -310,6 +326,33 @@
     else if (e.code === 'Space') { e.preventDefault(); shuffle(); }
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+  // ── fullscreen: pulsante rosso dentro il gioco, anche in menu ──
+  // Safari iPhone non ha il fullscreen degli elementi: pulsante nascosto.
+  // Se la richiesta viene rifiutata (iframe senza allowfullscreen) si nasconde.
+  const btnFs = $('btn-fullscreen');
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    const el = document.documentElement;
+    return !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+              (el.requestFullscreen || el.webkitRequestFullscreen));
+  }
+  function syncFs() { btnFs.setAttribute('aria-label', fsElement() ? 'Exit fullscreen' : 'Enter fullscreen'); }
+  if (!fsSupported()) btnFs.classList.add('hidden');
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+  btnFs.addEventListener('click', e => {
+    e.currentTarget.blur();
+    try {
+      let pr;
+      if (fsElement()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      else {
+        const el = document.documentElement;
+        pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      }
+      if (pr && pr.catch) pr.catch(() => btnFs.classList.add('hidden'));
+    } catch (err) { btnFs.classList.add('hidden'); }
+  });
 
   paintSound();
   showMenu();

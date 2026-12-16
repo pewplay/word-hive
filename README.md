@@ -6,7 +6,10 @@ Make words from seven letters in a honeycomb, always using the golden centre let
 
 ## How to play
 
-Tap the cells or type to spell words of at least four letters, then press Enter. Every word must contain the golden centre letter. Words using all seven letters earn a bonus. Climb the ranks by finding as many words as you can.
+Tap the wax cells or type to spell words of at least four letters, then press Enter. Every word must contain the golden centre letter (shown in the panel at the top left). Words using all seven letters earn a bonus. Your rank, score and word count sit big at the top, with a honey progress bar; found words collect in the panel beside the hive.
+
+- **Daily hive** — the same hive for everyone, new every day, progress saved.
+- **Random hive** — a fresh hive whenever you want one, endlessly.
 
 | Input | Action |
 |---|---|
@@ -14,7 +17,8 @@ Tap the cells or type to spell words of at least four letters, then press Enter.
 | Type letters | Spell with the keyboard |
 | Enter / Backspace | Submit or delete |
 | Space | Shuffle the outer letters |
-| Esc | Pause |
+| Esc | Pause (or leave fullscreen) |
+| Red button, top right | Fullscreen |
 
 ## Run it locally
 
