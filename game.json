@@ -1,9 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Word Hive",
-  "description": "Make words from seven letters in a honeycomb, always using the golden centre letter, and climb the hive ranks. Free daily word puzzle in your browser.",
-  "about": "Word Hive is a relaxing word puzzle built on a slab of honeycomb over a green meadow. Seven wax cells hold seven letters, with one golden cell in the middle. Tap the cells or type to spell words of four letters or more, and every word must include the centre letter. Letters can be used as many times as you like.\n\nFour-letter words score a single point and longer words score one point per letter. Every hive hides at least one hive word that uses all seven letters, worth a seven-point bonus. Your rank, score and word count sit big at the top of the screen, with a honey bar showing your climb from Egg and Larva all the way up to Queen Bee; the words you find collect in the panel beside the hive.\n\nThe Daily hive is the same for everyone and changes every day; your progress is saved, so you can come back later and keep hunting. Random hive deals a brand new puzzle whenever you want one, endlessly. When you finish, the game shows some of the words you missed. The red button at the top right switches to fullscreen.",
-  "howToPlay": "Tap the wax cells or type to spell words of at least four letters, then press Enter. Every word must contain the golden centre letter, shown in the panel at the top left. Words using all seven letters earn a bonus. Climb the ranks by finding as many words as you can.",
+  "seoTitle": "Word Hive: Free Daily Honeycomb Word Puzzle",
+  "description": "Word Hive is a free daily word puzzle in your browser: spell words from seven letters around a golden centre and climb the hive ranks.",
+  "about": "Word Hive is a relaxing word puzzle built on a slab of honeycomb over a green meadow. Seven wax cells hold seven letters, with one golden cell in the middle. Tap the cells or type to spell words of four letters or more, and every word must include the centre letter. Letters can be used as many times as you like.\n\nFour-letter words score a single point and longer words score one point per letter. Every hive hides at least one hive word that uses all seven letters, worth a seven-point bonus. Your rank, score and word count sit big at the top of the screen, with a honey bar showing your climb from Egg and Larva all the way up to Queen Bee; the words you find collect in the panel beside the hive.\n\nThe Daily hive is the same for everyone and changes every day; your progress is saved, so you can come back later and keep hunting. Random hive deals a brand new puzzle whenever you want one, endlessly. When you finish, the game shows some of the words you missed.",
+  "howToPlay": "In Word Hive your goal is to find as many words as you can from seven letters in a honeycomb. Tap the cells or type, then press Enter to submit. Each word needs at least four letters and must contain the golden centre letter. You may reuse letters as often as you like, and Space shuffles the outer ones.\n\nFour-letter words score one point, and longer words score one point per letter. A hive word that uses all seven letters earns a seven-point bonus. Your score raises your rank from Egg and Larva up to Queen Bee. The Daily hive is the same for everyone and changes each day, while Random hive gives a new puzzle whenever you like.",
   "controls": [
     {
       "input": "Tap a cell",
@@ -37,6 +38,10 @@
     "The hive word often hides behind a common prefix such as RE- or UN-."
   ],
   "faq": [
+    {
+      "question": "How do you play Word Hive?",
+      "answer": "Spell words of four or more letters that include the centre letter. Longer words earn more points, and using all seven letters adds a bonus as you climb towards Queen Bee."
+    },
     {
       "question": "Is Word Hive free to play?",
       "answer": "Yes. Word Hive is free and runs in your browser, with no download or account."
